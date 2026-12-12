@@ -399,3 +399,35 @@ def test_end_to_end_real_assignment_files_and_cell_preservation(tmp_path: Path):
     assert rep_wb["Auto_Updated"].max_row == 5  # 1 header + 4 rows
     assert rep_wb["Flagged_For_Review"].max_row == 2  # 1 header + 1 row
     assert rep_wb["Unmatched_Products"].max_row == 5  # 1 header + 4 rows
+
+
+def test_streamlit_ui_sync_and_manual_review_apptest():
+    if not REAL_PRODUCT.exists() or not REAL_FARMER.exists():
+        pytest.skip("Real assignment Excel files not present")
+
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    assert not at.exception
+
+    # Default UI sync uses local embeddings and built-in assignment files
+    at.button[0].click().run()
+
+    assert not at.exception
+    assert [(m.label, m.value) for m in at.metric] == [
+        ("Catalog SKUs", "814"),
+        ("Farmer items", "9"),
+        ("Auto-matched", "4"),
+        ("Manual review", "1"),
+        ("Unmatched", "4"),
+    ]
+    assert len(at.dataframe[0].value) == 4  # Auto-matched updates
+    assert len(at.dataframe[1].value) == 4  # Unmatched products
+    assert len(at.dataframe[2].value) == 5  # Data quality issues
+
+    # Resolve flagged Rose Apple item via dropdown and confirm cached export updates cleanly
+    rose_box = at.selectbox(key="rev_Rose Apple")
+    rose_box.select(rose_box.options[1]).run()
+    assert not at.exception
+    assert "export_cache" in at.session_state
+    assert at.session_state["export_cache"]["key"][2] == (("Rose Apple", 68),)
