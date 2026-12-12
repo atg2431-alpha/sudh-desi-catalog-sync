@@ -1,0 +1,293 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=0.76in,top=0.80in,bottom=0.80in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{tikz}
+\usepackage{float}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,urlcolor=NavyBlue,citecolor=NavyBlue]{hyperref}
+
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+\definecolor{NavyBlue}{RGB}{24,58,102}
+\definecolor{AccentTeal}{RGB}{15,118,110}
+\definecolor{SoftSlate}{RGB}{243,246,250}
+\definecolor{SoftGreen}{RGB}{236,253,245}
+\definecolor{GreenBorder}{RGB}{16,185,129}
+\definecolor{BorderGray}{RGB}{203,213,225}
+\definecolor{BlackBoxFrame}{RGB}{17,24,39}
+\definecolor{BlackBoxBg}{RGB}{28,35,49}
+\definecolor{SkyIn}{RGB}{125,211,252}
+\definecolor{MintOut}{RGB}{110,231,183}
+\definecolor{AmberCase}{RGB}{253,224,71}
+
+\tcbuselibrary{skins,breakable}
+
+\newtcolorbox{blackbox}[1]{
+  breakable,
+  enhanced,
+  colback=BlackBoxBg,
+  colframe=BlackBoxFrame,
+  colbacktitle=BlackBoxFrame,
+  coltitle=white,
+  coltext=white,
+  fonttitle=\footnotesize\bfseries,
+  title={#1},
+  arc=2.5pt,
+  boxrule=0.8pt,
+  left=8pt,
+  right=8pt,
+  top=6pt,
+  bottom=6pt,
+  toptitle=3.5pt,
+  bottomtitle=3.5pt
+}
+\newcommand{\bbin}{\textbf{\color{SkyIn}IN:}\ }
+\newcommand{\bbout}{\textbf{\color{MintOut}OUT:}\ }
+\newcommand{\bbcase}[1]{\textbf{\color{AmberCase}Case #1:}\ }
+
+\titleformat{\section}{\large\bfseries\color{NavyBlue}}{}{0em}{\arabic{section}.\hspace{0.4em}}[\vspace{-0.4em}\rule{\textwidth}{0.6pt}]
+\titleformat{\subsection}{\normalsize\bfseries\color{AccentTeal}}{\arabic{section}.\arabic{subsection}\hspace{0.4em}}{0em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{gray} Sudh Desi --- AI Internship Assignment}
+\rhead{\small\color{gray} Document 2: Solution Architecture \& Verification}
+\cfoot{\small\color{gray} Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.5em,itemsep=3pt,topsep=3pt}
+
+\begin{document}
+
+% Title Banner
+\begin{tcolorbox}[colback=NavyBlue,colframe=NavyBlue,arc=3pt,boxrule=0pt,left=14pt,right=14pt,top=14pt,bottom=14pt]
+  {\Large\bfseries\color{white} Sudh Desi AI Catalog Sync: Technical Solution}\\[4pt]
+  {\large\color{white!85} Research-Grounded Hybrid Matching, Guardrails, Implementation \& Verification}\\[8pt]
+  {\small\color{white!75} \textbf{Stack:} Python 3.10 $\cdot$ RapidFuzz $\cdot$ Sentence-Transformers $\cdot$ Scikit-Learn $\cdot$ OpenPyXL $\cdot$ Streamlit $\cdot$ Optional LLM Cascade}
+\end{tcolorbox}
+
+\vspace{0.5em}
+
+\begin{tcolorbox}[colback=SoftSlate,colframe=BorderGray,arc=2pt,boxrule=0.6pt,title={\textbf{\color{NavyBlue} Solution Overview}},coltitle=NavyBlue,attach title to upper={\par\vspace{2pt}}]
+We designed and implemented a modular, configuration-driven synchronization pipeline that bridges deterministic data-engineering guardrails with hybrid lexical-semantic AI matching. The system runs 100\% deterministically offline using locally cached Transformer embeddings (\texttt{all-mpnet-base-v2}), optionally escalates ambiguous candidates to a Gemini/OpenAI LLM judge (\texttt{--use-llm}), preserves every untouched catalog cell and sheet via \texttt{openpyxl}, and provides both a CLI (\texttt{main.py}) and an interactive Human-in-the-Loop dashboard (\texttt{app.py}).
+\end{tcolorbox}
+
+\section{Academic Research Foundations}
+
+Rather than relying on brittle substring heuristics or expensive blind LLM calls over $N \times M$ pairs, the pipeline adapts five findings from Entity Matching (EM) literature:
+
+\begin{table}[h!]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Literature Reference} & \textbf{Core Insight} & \textbf{Concrete Implementation in Our System} \\
+\midrule
+\textbf{Ditto} --- Li et al. (VLDB 2021) & Attribute serialization \& \emph{domain knowledge injection} prevent models from weighting boilerplate equal to key specs. & Separates noisy descriptors (\texttt{- Natural}, \texttt{(For Curry)}) from canonical product aliases, categories, and SI pack sizes prior to scoring. \\
+\textbf{LLM EM \& Wrangling} --- Narayan et al. (PVLDB 2022); Peeters, Steiner, \& Bizer (arXiv:2310.11244) & Concise domain wording, explicit matching rules, and strict structured outputs improve out-of-distribution robustness. & Enforces explicit produce/category/pack rules and prompts optional LLM escalation with strict JSON output schemas. \\
+\textbf{ComEM} --- Wang et al. (COLING 2025) & Joint \emph{Selecting} over a blocked top-$K$ candidate pool outperforms isolated binary pairwise yes/no matching. & Evaluates top-5 candidate pools jointly per Farmer row so competing variants (\texttt{250\,gm} vs.\ \texttt{500\,gm}) and ties (\texttt{Rose Apple}) are compared directly. \\
+\textbf{Decision Model Cascades} --- Steiner, Peeters, \& Bizer & Fast calibrated scorers resolve clear pairs at near-zero cost; only uncertain items cascade to frontier LLMs or human review. & Fast local scoring resolves clear matches/unmatched items offline; only \texttt{AMBIGUOUS\_REVIEW} items trigger optional LLM cascade or HITL review. \\
+\textbf{E-Commerce Retrieval \& SI Normalization} (SIGIR eCom / ACL / KDD) & Combining sparse lexical matching, dense embeddings, and canonical unit conversion stops embedding look-alike errors. & Fuses RapidFuzz, word+char TF-IDF, dense embeddings, and canonical SI + Hindi pack-size reconciliation. \\
+\bottomrule
+\end{tabularx}
+\caption{Academic foundations translated directly into pipeline components.}
+\label{tab:papers}
+\end{table}
+
+\clearpage
+\section{System Architecture}
+
+Figure~\ref{fig:arch} illustrates the four-stage pipeline executed by \texttt{run\_sync()} in \texttt{main.py}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.48cm,
+  box/.style={rectangle,rounded corners=3pt,draw=NavyBlue,fill=SoftSlate,thick,text width=2.85cm,align=center,font=\scriptsize,minimum height=1.2cm,inner sep=4pt},
+  outbox/.style={rectangle,rounded corners=3pt,draw=AccentTeal,fill=SoftGreen,thick,text width=2.95cm,align=center,font=\scriptsize,minimum height=1.2cm,inner sep=4pt},
+  arrow/.style={-{Stealth[length=2.1mm]},thick,color=NavyBlue}
+]
+\node[box] (ingest) {\textbf{1. Resilient Ingestion}\\(\texttt{src/loader.py})\\Magic-byte detection, formula fallback, blank-row filter, batch sum};
+\node[box,right=of ingest] (norm) {\textbf{2. Bilingual Normalizer}\\(\texttt{src/normalizer.py})\\\texttt{/} alias split, noise removal, synonyms, English + Hindi SI units};
+\node[box,right=of norm] (match) {\textbf{3. Hybrid Matcher}\\(\texttt{src/matcher.py})\\Lexical + TF-IDF + Embeddings, guardrails, top-$K$ triage};
+\node[outbox,right=of match] (out) {\textbf{4. Safe Outputs}\\(\texttt{src/updater.py})\\In-place Excel update, 5-tab Audit Report, Streamlit HITL UI};
+
+\draw[arrow] (ingest) -- (norm);
+\draw[arrow] (norm) -- (match);
+\draw[arrow] (match) -- (out);
+\end{tikzpicture}
+\caption{End-to-end architecture of the Sudh Desi catalog synchronization pipeline.}
+\label{fig:arch}
+\end{figure}
+
+\section{Module-by-Module Technical Design}
+
+\subsection{Resilient Ingestion \& Data Hygiene (\texttt{src/loader.py})}
+\begin{itemize}
+  \item \textbf{Magic-Byte Format Detection:} \texttt{detect\_excel\_format()} inspects the first 8~bytes rather than trusting extensions, loading disguised \texttt{.xls} files with \texttt{PK\textbackslash x03\textbackslash x04} headers via \texttt{io.BytesIO} into \texttt{openpyxl}.
+  \item \textbf{Formula Fallback \& Validation:} Reads \texttt{Count of Pack} using \texttt{data\_only=True} and automatically computes \texttt{Delivered Qnty / Pack Size} if an Excel formula value is uncached. Currency symbols (e.g., \texttt{Rs.}/\texttt{INR}) and commas are stripped cleanly by \texttt{parse\_numeric()}, and completely empty catalog rows (Rows~816--818) are logged as \texttt{INFO} entries in \texttt{DataIssue}.
+  \item \textbf{Duplicate Batch Aggregation:} Farmer rows sharing the same sorted normalized token signature and canonical pack size are summed automatically (\texttt{aggregate\_sum}); if duplicate batches report differing \texttt{Sale Price} or \texttt{MRP}, a \texttt{duplicate\_price\_conflict} warning flags the item for review.
+\end{itemize}
+
+\begin{blackbox}{Black Box 3.1 --- Ingestion Examples (What Goes In vs.\ What Comes Out)}
+\footnotesize
+\begin{itemize}[leftmargin=1.1em,itemsep=3pt,topsep=1pt]
+  \item \bbcase{A (Mismatched \texttt{.xls} Extension \& Hidden Filter Rows)}
+  \bbin \texttt{Product Details XL.xls} (named \texttt{.xls}, ZIP header \texttt{PK\textbackslash x03\textbackslash x04}, AutoFilter hiding 792 rows + 3 empty rows 816--818). \\
+  \bbout Detected as \texttt{ooxml\_xlsx}, loaded via \texttt{BytesIO} without \texttt{xlrd} crash; all \textbf{814} active + hidden \texttt{CatalogItem} records extracted; 3 blank rows skipped and logged in \texttt{DataIssue}.
+  \item \bbcase{B (Uncached Formula \& Currency Formatting)}
+  \bbin Farmer row: \texttt{Delivered Qnty = 2}, \texttt{Pack Size = 0.25}, \texttt{Count of Pack = "=D2/G2"} (uncached), \texttt{Sale Price = "Rs.\,55"}. \\
+  \bbout \texttt{count\_of\_pack = 8.0} (computed via \texttt{2 / 0.25}), \texttt{sale\_price = 55.0}, \texttt{stock\_increment = 8.0}.
+  \item \bbcase{C (Duplicate Delivery Batches)}
+  \bbin Two rows for \texttt{Yellow Capsicum (0.25\,kg)}: Batch~1 (\texttt{4 packs, Sale=55}) + Batch~2 (\texttt{4 packs, Sale=55}); or Batch~2 with \texttt{Sale=60}. \\
+  \bbout Merged into \textbf{1} \texttt{FarmerItem} with summed \texttt{count\_of\_pack = 8.0}; if prices differ (\texttt{55} vs.\ \texttt{60}), sets \texttt{price\_conflict = True} and logs \texttt{duplicate\_price\_conflict}.
+\end{itemize}
+\end{blackbox}
+
+\subsection{Bilingual Normalization \& Canonical Unit Parsing (\texttt{src/normalizer.py})}
+\begin{itemize}
+  \item \textbf{Alias Splitting \& Noise Stripping:} \texttt{normalize\_name\_variants()} splits slash-delimited titles (\texttt{Palak / Spinach - Natural} $\rightarrow$ \texttt{["palak", "spinach"]}), strips Devanagari parenthetical subtitles and marketing tokens (\texttt{- Natural}, \texttt{(For Curry)}, \texttt{1 pc}), and maps regional synonyms (\texttt{palak} $\rightarrow$ \texttt{spinach}, \texttt{panneer} $\rightarrow$ \texttt{rose apple}, \texttt{gobhi} $\rightarrow$ \texttt{cauliflower}).
+  \item \textbf{Canonical SI \& Hindi Quantity Extraction:} \texttt{canonicalize\_unit\_value()} normalizes weights to grams (\texttt{kg} $\times 1000$), volumes to milliliters (\texttt{ltr} $\times 1000$), and counts to \texttt{piece}/\texttt{bundle}/\texttt{punnet} (including combined strings like \texttt{250gm}). \texttt{extract\_size\_from\_text()} parses range expressions (\texttt{950 - 1050 gm} $\rightarrow$ \texttt{1000\,g}) and Devanagari size phrases (\textit{dhai sau gram} $\rightarrow$ \texttt{250\,g}, \textit{aadha kilo} $\rightarrow$ \texttt{500\,g}, \textit{ek} $\rightarrow$ \texttt{1\,piece}).
+\end{itemize}
+
+\begin{blackbox}{Black Box 3.2 --- Normalization Examples (What Goes In vs.\ What Comes Out)}
+\footnotesize
+\begin{itemize}[leftmargin=1.1em,itemsep=3pt,topsep=1pt]
+  \item \bbcase{A (Bilingual Slash Alias \& Synonym Canonicalization)}
+  \bbin Catalog \texttt{"Palak / Spinach - Natural"} (\texttt{1 Bundle}) vs.\ Farmer \texttt{"Palak"} (\texttt{1 Bundle}). \\
+  \bbout Catalog \texttt{aliases = ("spinach",)}, \texttt{canonical\_qty = 1.0, canonical\_unit = "bundle"}; Farmer \texttt{clean\_name = "spinach"}, \texttt{1.0 bundle} $\Rightarrow$ exact aligned representation.
+  \item \bbcase{B (Hindi Pack Sizes \& SI Unit Conversion)}
+  \bbin Catalog \texttt{parent = "Yellow Capsicum - Natural "}, \texttt{child = "\textit{dhai sau gram}"}, \texttt{qty = 250, unit = "gm"} (or \texttt{"250gm"}) vs.\ Farmer \texttt{Pack Size = 0.25, Unit = "kg"}. \\
+  \bbout Both resolve to \texttt{clean\_name = "yellow capsicum"}, \texttt{canonical\_qty = 250.0, canonical\_unit = "g"}.
+  \item \bbcase{C (Marketing Noise \& Hindi Count Removal)}
+  \bbin Catalog \texttt{"Raw Banana (For Curry) - Natural"} (\texttt{qty=1, unit="Piece", child="\textit{ek}"}). \\
+  \bbout \texttt{clean\_name = "raw banana"}, \texttt{canonical\_qty = 1.0, canonical\_unit = "piece"}.
+  \item \bbcase{D (Weight-Range Extraction in Child Name)}
+  \bbin Catalog \texttt{"Papaya"} (\texttt{qty=1, unit="Piece", child="950 - 1050 gm"}). \\
+  \bbout Primary \texttt{canonical\_qty = 1.0, canonical\_unit = "piece"} + secondary \texttt{child\_alt\_qty = 1000.0, child\_alt\_unit = "g"}.
+\end{itemize}
+\end{blackbox}
+
+\subsection{Hybrid Matching, Guardrails \& Triage (\texttt{src/matcher.py})}
+For each Farmer item $f$ and catalog candidate $c$, \texttt{HybridCatalogMatcher} computes a weighted text similarity across cleaned aliases:
+\[
+S_{\text{base}}(f, c) = 0.45\,S_{\text{lex}}(f, c) + 0.35\,S_{\text{sem}}(f, c) + 0.20\,S_{\text{tfidf}}(f, c),
+\]
+where $S_{\text{lex}}$ blends RapidFuzz \texttt{token\_sort\_ratio} (65\%) and \texttt{token\_set\_ratio} (35\%), $S_{\text{sem}}$ is cosine similarity from locally cached \texttt{all-mpnet-base-v2} embeddings, and $S_{\text{tfidf}}$ combines word (1--2 gram, 55\%) and character (3--5 gram, 45\%) TF-IDF cosine similarity to down-weight frequent tokens such as \texttt{leaves} or \texttt{green}.
+
+Domain guardrails then adjust $S_{\text{base}}$:
+\begin{itemize}
+  \item \textbf{Category Guardrail:} Fresh produce farmer categories (\texttt{Vegetables}, \texttt{Fruits}, \texttt{Leafy Vegetables}, \texttt{Salads}) incur a $-0.35$ penalty and are blocked from auto-matching processed or unrelated catalog categories (\texttt{Ready to Eat}, \texttt{Personal Care}, \texttt{Dairy Products}, etc.), eliminating traps like \texttt{Beetroot Ooty} $\rightarrow$ \texttt{Kanji Traditional Drink (Beetroot)}.
+  \item \textbf{Pack-Size \& Cross-Unit Logic:} \texttt{\_assess\_pack\_compatibility()} yields \texttt{exact} ($+0.05$ when $S_{\text{base}} \ge 0.55$), \texttt{approx} or \texttt{unit\_equiv} ($+0.03$ when $S_{\text{base}} \ge 0.55$, reconciling \texttt{Papaya} \texttt{1\,kg} vs.\ \texttt{1\,Piece [950 - 1050 gm]}), or \texttt{mismatch}/\texttt{unit\_mismatch} ($-0.25$ penalty). Gating positive pack bonuses at $S_{\text{base}} \ge 0.55$ ensures unrelated items sharing \texttt{1\,Piece} (e.g., \texttt{Cauliflower} vs.\ \texttt{Banana Flower}) stay cleanly below the review floor ($0.47 < 0.50$).
+  \item \textbf{Three-Way Triage \& Optional LLM Cascade:} \texttt{\_triage\_candidates()} requires score $\ge 0.78$, runner-up margin $\ge 0.08$, active category ($\ne$ \texttt{Not Used}), compatible pack size, and price ratio $< 2.0\times$ for \texttt{AUTO\_MATCHED}. Items failing safety checks (e.g., \texttt{Rose Apple}) enter \texttt{AMBIGUOUS\_REVIEW}, where \texttt{--use-llm} can optionally invoke Gemini or OpenAI with the top-5 shortlist in strict JSON mode.
+\end{itemize}
+
+\begin{blackbox}{Black Box 3.3 --- Matching \& Triage Examples (What Goes In vs.\ What Comes Out)}
+\footnotesize
+\begin{itemize}[leftmargin=1.1em,itemsep=3pt,topsep=1pt]
+  \item \bbcase{A (Multi-Variant SKU Disambiguation $\rightarrow$ \texttt{AUTO\_MATCHED})}
+  \bbin Farmer \texttt{Yellow Capsicum} (\texttt{250\,g, Sale=55}) vs.\ Catalog Row~517 (\texttt{250\,g, price=69}) and Row~518 (\texttt{500\,g, price=125}). \\
+  \bbout Row~517 gets \texttt{1.00} (\texttt{pack=exact}); Row~518 penalized to \texttt{0.75} (\texttt{pack=mismatch}); margin \texttt{0.25} $\ge 0.08$ $\Rightarrow$ \textbf{\texttt{AUTO\_MATCHED} to Row~517}.
+  \item \bbcase{B (Cross-Unit Reconciliation $\rightarrow$ \texttt{AUTO\_MATCHED})}
+  \bbin Farmer \texttt{Papaya} (\texttt{1000\,g / 1\,kg}) vs.\ Catalog Row~522 (\texttt{1 Piece}, \texttt{child="950 - 1050 gm"}). \\
+  \bbout Reconciled via \texttt{pack\_compatibility="unit\_equiv"} ($\approx 1000\,\text{g}$) $\Rightarrow$ \textbf{\texttt{AUTO\_MATCHED} to Row~522 (1.00)}.
+  \item \bbcase{C (Pack Mismatch, Tie \& Price Gap $\rightarrow$ \texttt{AMBIGUOUS\_REVIEW})}
+  \bbin Farmer \texttt{Rose Apple} (\texttt{250\,g, Sale=45, MRP=50}) vs.\ Rows~68--69 (\texttt{Rose Apple/Panneer}, \texttt{500\,g} Rs.\,145 \& \texttt{1\,kg} Rs.\,279) and Row~77 (\texttt{Water Apple}, \texttt{500\,g} Rs.\,45). \\
+  \bbout Rows~68 \& 69 tie at \texttt{0.75} (\texttt{pack=mismatch}, margin \texttt{0.00}, $3.2\times$ price gap) $\Rightarrow$ abstains as \textbf{\texttt{AMBIGUOUS\_REVIEW}} with top candidates listed.
+  \item \bbcase{D (Cross-Category \& False-Positive Traps $\rightarrow$ \texttt{UNMATCHED})}
+  \bbin Farmer \texttt{Beetroot Ooty} (\texttt{Vegetables}) and \texttt{Cauliflower, 1 pc} (\texttt{1 Piece}). \\
+  \bbout \texttt{Beetroot Kanji} (\texttt{Ready to Eat}) penalized $-0.35$; \texttt{Banana Flower} stays at \texttt{0.47} $< 0.50$ (pack bonus gated) $\Rightarrow$ both \textbf{\texttt{UNMATCHED}}.
+\end{itemize}
+\end{blackbox}
+
+\subsection{Cell-Preserving Excel Updates \& HITL UI (\texttt{src/updater.py}, \texttt{app.py})}
+\texttt{write\_updated\_product\_excel()} loads a fresh workbook copy with \texttt{data\_only=False} and updates only \texttt{price}, \texttt{mrp\_price}, and \texttt{stock} cells on matched rows, preserving all remaining 11~columns and non-matched rows. \texttt{write\_reconciliation\_report()} exports 5 styled tabs (\texttt{Summary}, \texttt{Auto\_Updated}, \texttt{Flagged\_For\_Review}, \texttt{Unmatched\_Products}, \texttt{Data\_Quality\_Issues}). The Streamlit dashboard (\texttt{app.py}) uses \texttt{copy.deepcopy()} on session state so reviewers can interactively resolve or revert flagged rows before downloading.
+
+\begin{blackbox}{Black Box 3.4 --- Safe Excel Update \& Audit Examples (What Goes In vs.\ What Comes Out)}
+\footnotesize
+\begin{itemize}[leftmargin=1.1em,itemsep=3pt,topsep=1pt]
+  \item \bbcase{A (Targeted Cell Update + Untouched Field Preservation)}
+  \bbin Matched Row~517 (\texttt{price=69, mrp=70, stock=0, item\_code="SUDH..."}) + Farmer update (\texttt{Sale=55, MRP=55, delta=+8}). \\
+  \bbout Only 3 cells updated on Row~517 (\texttt{price=55, mrp\_price=55, stock=8}); all other 11 columns and all 813 non-matched rows remain byte-for-byte identical.
+  \item \bbcase{B (Missing Price Protection)}
+  \bbin Matched Row~89 (\texttt{price=29, mrp=30, stock=990}) + Farmer row with \texttt{Sale Price=None, MRP=None, delta=+5}. \\
+  \bbout Preserves \texttt{price=29, mrp\_price=30} (never overwrites with blank), updates \texttt{stock=995}, and logs a warning in \texttt{Auto\_Updated}.
+  \item \bbcase{C (Human-in-the-Loop Override \& 5-Tab Audit Export)}
+  \bbin Reviewer selects Candidate~\#1 (Row~68) or keeps \texttt{Rose Apple} unmatched in Streamlit (\texttt{app.py}). \\
+  \bbout Non-mutating \texttt{deepcopy} exports updated \texttt{Updated\_Product\_Details.xlsx} plus the 5-tab \texttt{Reconciliation\_Report.xlsx}.
+\end{itemize}
+\end{blackbox}
+
+\clearpage
+\section{Results \& Verification}
+
+\subsection{Results on Sudh Desi Assignment Files}
+Running \texttt{python main.py} loaded \texttt{814} catalog SKUs, processed \texttt{9} Farmer Extract items, logged \texttt{5} data-quality notes (3 empty rows + 2 extension mismatches), and produced exact decisions (Table~\ref{tab:results}):
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{2.85cm}>{\raggedright\arraybackslash}p{0.85cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Farmer Item} & \textbf{Decision} & \textbf{Score} & \textbf{Catalog Target} & \textbf{Updated Values / Note} \\
+\midrule
+\texttt{Palak} & \texttt{AUTO\_MATCHED} & 1.000 & Row~89 (\texttt{1 Bundle}) & Sale \texttt{29$\rightarrow$29}, MRP \texttt{30$\rightarrow$30}, Stock \texttt{990+45=1035} \\
+\texttt{Yellow Capsicum} & \texttt{AUTO\_MATCHED} & 1.000 & Row~517 (\texttt{250\,gm}) & Sale \texttt{69$\rightarrow$55}, MRP \texttt{70$\rightarrow$55}, Stock \texttt{0+8=8} \\
+\texttt{Raw Banana} & \texttt{AUTO\_MATCHED} & 1.000 & Row~527 (\texttt{1 Piece}) & Sale \texttt{25$\rightarrow$21}, MRP \texttt{25$\rightarrow$25}, Stock \texttt{1+4=5} \\
+\texttt{Papaya} & \texttt{AUTO\_MATCHED} & 1.000 & Row~522 (\texttt{1 Piece}) & Sale \texttt{55$\rightarrow$55}, MRP \texttt{55$\rightarrow$55}, Stock \texttt{3+5=8} (\texttt{kg}$\leftrightarrow$\texttt{950-1050gm}) \\
+\texttt{Rose Apple} & \texttt{AMBIGUOUS\_REVIEW} & 0.750 & Rows~68, 69, 77 & Pack mismatch (\texttt{250\,g} vs \texttt{500\,g}/\texttt{1\,kg}), tie, $3.2\times$ price gap \\
+\texttt{Cauliflower, 1 pc} & \texttt{UNMATCHED} & 0.470 & --- & Below review threshold (\texttt{Banana Flower} rejected) \\
+\texttt{Lettuce Green} & \texttt{UNMATCHED} & 0.340 & --- & Below review threshold (\texttt{Kale} rejected) \\
+\texttt{Mint Leaves} & \texttt{UNMATCHED} & 0.440 & --- & Below review threshold (\texttt{Mango Leaves} rejected) \\
+\texttt{Beetroot Ooty} & \texttt{UNMATCHED} & 0.340 & --- & Cross-category trap (\texttt{Beetroot Kanji}) blocked \\
+\bottomrule
+\end{tabularx}
+\caption{Actual reconciliation outputs observed on \texttt{assignment\_data/}.}
+\label{tab:results}
+\end{table}
+
+\subsection{Automated Verification}
+\begin{itemize}
+  \item \textbf{Unit \& End-to-End Tests (\texttt{pytest -v}):} \textbf{5/5 tests passed in 24.90s} (\texttt{tests/test\_catalog\_sync.py}), validating SI/Hindi unit parsing, alias splitting, disguised \texttt{.xls} loading, uncached formula fallback, duplicate batch aggregation \& price-conflict flagging, missing-price preservation, manual HITL overrides, and \textbf{cell-by-cell preservation} across all $818 \times 14$ cells of \texttt{Updated\_Product\_Details.xlsx} inside \texttt{output/}.
+  \item \textbf{Static Compile Check:} \texttt{python -m py\_compile} succeeded across \texttt{main.py}, \texttt{app.py}, and all \texttt{src/*.py} modules.
+\end{itemize}
+
+\section{Reusability \& Execution Guide}
+
+\begin{tcolorbox}[colback=SoftSlate,colframe=BorderGray,arc=2pt,boxrule=0.6pt]
+\footnotesize
+\begin{verbatim}
+# 1. Install dependencies
+pip install -r requirements.txt
+
+# 2. Run automated CLI sync (writes Updated_Product_Details.xlsx & report)
+python main.py --product "assignment_data/Product Details XL.xls" \
+               --farmer "assignment_data/Farmer Extract XL.xls" --out-dir output
+
+# 3. Optional flags: offline no-embeddings, delivered_qty, or LLM cascade
+python main.py --no-embeddings --dry-run
+python main.py --stock-mode delivered_qty
+python main.py --use-llm
+
+# 4. Launch optional Streamlit HITL review UI & run tests
+streamlit run app.py
+pytest -v
+\end{verbatim}
+\end{tcolorbox}
+
+\end{document}

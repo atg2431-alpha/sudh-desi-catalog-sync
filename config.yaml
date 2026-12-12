@@ -1,0 +1,144 @@
+# Sudh Desi AI Catalog Sync Configuration
+
+columns:
+  catalog:
+    sheet_name: "Products"
+    product_id: "product_id"
+    parent_name: "parent_product_name"
+    child_name: "child_product_name"
+    item_code: "item_code"
+    price: "price"
+    mrp_price: "mrp_price"
+    stock: "stock"
+    quantity: "quantity"
+    unit: "unit"
+    type: "type"
+    category: "Category"
+    subcategory: "Sub-category"
+    brand: "Brand"
+    status: "Status"
+  farmer:
+    sheet_name: "Product Orders"
+    product_name: "Product name"
+    category: "Product Category"
+    ordered_qty: "Ordered Quantity"
+    delivered_qty: "Delivered Qnty"
+    unit: "Unit"
+    cost_price: "Cost Price"
+    pack_size: "Pack Size"
+    count_of_pack: "Count of Pack"
+    sale_price: "Sale Price"
+    mrp: "MRP"
+
+stock_update:
+  # "count_of_pack": add Count of Pack (Delivered Qnty / Pack Size) to catalog SKU stock
+  # "delivered_qty": add raw Delivered Qnty directly to catalog SKU stock
+  mode: "count_of_pack"
+  fallback_divide_by_pack_size: true
+  duplicate_farmer_policy: "aggregate_sum"
+  overwrite_missing_prices: false
+
+matching:
+  embedding_model: "sentence-transformers/all-mpnet-base-v2"
+  fallback_embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
+  use_embeddings: true
+  top_k: 5
+  weights:
+    lexical: 0.45
+    semantic: 0.35
+    tfidf: 0.20
+  thresholds:
+    auto_match: 0.78
+    review: 0.50
+    ambiguity_margin: 0.08
+    multi_variant_pack_penalty: 0.25
+    price_ratio_warning: 2.0
+
+guardrails:
+  exclude_not_used_from_auto: true
+  exclude_disabled_from_auto: true
+  pack_size_tolerance: 0.15
+  strict_pack_size_for_multi_variant: true
+  produce_farmer_categories:
+    - "vegetables"
+    - "fruits"
+    - "leafy vegetables"
+    - "salads"
+  disallowed_catalog_categories_for_produce:
+    - "ready to eat"
+    - "ready to cook"
+    - "personal care"
+    - "dairy products"
+    - "a2 milk"
+    - "chhath puja"
+    - "festival special"
+    - "for eco-system"
+    - "mangoes"
+  # Generic/modifier words stripped before core product identity comparison
+  noise_tokens:
+    - "natural"
+    - "naturally"
+    - "organic"
+    - "fresh"
+    - "grown"
+    - "ripen"
+    - "desi"
+    - "traditional"
+    - "traditionally"
+    - "made"
+    - "homemade"
+    - "for curry"
+    - "day after delivery"
+    - "weekly"
+    - "tue-fri"
+    - "pre-order"
+    - "discounted"
+    - "heavy discounted"
+    - "offer"
+    - "ooty"
+    - "pc"
+    - "pcs"
+    - "piece"
+    - "pieces"
+    - "approx"
+
+synonyms:
+  palak: "spinach"
+  gobhi: "cauliflower"
+  gobi: "cauliflower"
+  phool gobhi: "cauliflower"
+  pudina: "mint"
+  dhania: "coriander"
+  chukandar: "beetroot"
+  kela: "banana"
+  papita: "papaya"
+  shimla mirch: "capsicum"
+  haldi: "turmeric"
+  jeera: "cumin"
+  methi: "fenugreek"
+  elaichi: "cardamom"
+  kismis: "raisin"
+  til: "sesame"
+  lauki: "bottle gourd"
+  jhingi: "ridge gourd"
+  suran: "elephant foot yam"
+  chiku: "sapota"
+  amla: "gooseberry"
+  dahi: "curd"
+  atta: "wheat flour"
+  poha: "flattened rice"
+  chura: "flattened rice"
+  gur: "jaggery"
+  gud: "jaggery"
+  imli: "tamarind"
+  sarson: "mustard"
+  panneer: "rose apple"
+
+llm_cascade:
+  enabled: false
+  provider: "auto" # "auto", "gemini", "openai"
+  gemini_model: "gemini-2.5-flash"
+  openai_model: "gpt-4o-mini"
+  escalate_statuses:
+    - "AMBIGUOUS_REVIEW"
+  max_candidates: 5

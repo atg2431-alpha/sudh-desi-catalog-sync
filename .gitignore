@@ -1,0 +1,17 @@
+# Python & test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Personal & temporary files in workspace
+/main.tex
+/resume_august_ansh.pdf
+/Updated_Product_Details.xlsx
+~$*
+
+# Secrets
+.streamlit/secrets.toml
+.env

@@ -1,0 +1,149 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=0.82in,top=0.85in,bottom=0.85in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,urlcolor=NavyBlue,citecolor=NavyBlue]{hyperref}
+
+\definecolor{NavyBlue}{RGB}{24,58,102}
+\definecolor{AccentTeal}{RGB}{15,118,110}
+\definecolor{SoftSlate}{RGB}{243,246,250}
+\definecolor{SoftAmber}{RGB}{255,248,231}
+\definecolor{BorderGray}{RGB}{203,213,225}
+\definecolor{AmberBorder}{RGB}{217,119,6}
+
+\tcbuselibrary{skins,breakable}
+
+\titleformat{\section}{\large\bfseries\color{NavyBlue}}{}{0em}{\arabic{section}.\hspace{0.4em}}[\vspace{-0.4em}\rule{\textwidth}{0.6pt}]
+\titleformat{\subsection}{\normalsize\bfseries\color{AccentTeal}}{\arabic{section}.\arabic{subsection}\hspace{0.4em}}{0em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{gray} Sudh Desi --- AI Internship Assignment}
+\rhead{\small\color{gray} Document 1: Problem Statement \& Data Audit}
+\cfoot{\small\color{gray} Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.5em,itemsep=3pt,topsep=3pt}
+
+\begin{document}
+
+% Title Banner
+\begin{tcolorbox}[colback=NavyBlue,colframe=NavyBlue,arc=3pt,boxrule=0pt,left=14pt,right=14pt,top=14pt,bottom=14pt]
+  {\Large\bfseries\color{white} Automated E-Commerce Catalog \& Inventory Synchronization}\\[4pt]
+  {\large\color{white!85} Problem Statement, Requirements, and Empirical Data Analysis}\\[8pt]
+  {\small\color{white!75} \textbf{Organization:} Sudh Desi \quad|\quad \textbf{Role:} Artificial Intelligence (AI) Internship \quad|\quad \textbf{Deadline:} 13 December 2026}
+\end{tcolorbox}
+
+\vspace{0.5em}
+
+\begin{tcolorbox}[colback=SoftSlate,colframe=BorderGray,arc=2pt,boxrule=0.6pt,title={\textbf{\color{NavyBlue} Executive Summary}},coltitle=NavyBlue,attach title to upper={\par\vspace{2pt}}]
+Sudh Desi receives periodic supplier sheets (\texttt{Farmer Extract XL.xls}) containing delivered quantities and updated retail pricing that must be reconciled against the live e-commerce catalog (\texttt{Product Details XL.xls}). Because product names across supplier extracts and catalog listings differ in wording, word order, script (English and Hindi), and pack-size granularity, naive string matching or blind automated overwrites risk corrupting pricing and inventory. The objective is to design a reusable, automated, AI-assisted reconciliation pipeline that updates valid SKU matches, isolates unmatched items, flags ambiguous entries for manual review, and leaves all unrelated catalog fields untouched.
+\end{tcolorbox}
+
+\section{Assignment Objectives \& Core Requirements}
+
+\subsection{Inputs Provided}
+Two Excel workbooks represent the operational workflow:
+\begin{enumerate}
+  \item \textbf{Product Catalog (\texttt{Product Details XL.xls}):} The existing product master containing SKU identifiers, parent and variant names, pricing, stock levels, unit metadata, categories, brands, and enablement status.
+  \item \textbf{Farmer Extract (\texttt{Farmer Extract XL.xls}):} A periodic procurement and pricing extract specifying ordered quantities, delivered quantities, pack sizes, pack counts, Sale Price, and MRP.
+\end{enumerate}
+
+\subsection{Mandatory Update Rules}
+For every supplier item confidently matched to a catalog SKU:
+\begin{itemize}
+  \item \textbf{Sale Price (\texttt{price}):} Overwrite the existing catalog value with the Farmer Extract \texttt{Sale Price}.
+  \item \textbf{MRP (\texttt{mrp\_price}):} Overwrite the existing catalog value with the Farmer Extract \texttt{MRP}.
+  \item \textbf{Stock Quantity (\texttt{stock}):} Add the incoming delivered inventory to the existing \texttt{stock} (incremental addition rather than replacement).
+  \item \textbf{Field Preservation:} Preserve all remaining columns, sheets, and unmatched rows without modification.
+\end{itemize}
+
+\subsection{Additional Engineering \& AI Requirements}
+\begin{itemize}
+  \item \textbf{Intelligent Product Matching:} Resolve matches accurately even when names vary in spelling, wording, descriptors, or token sequence.
+  \item \textbf{Unmatched Item Reporting:} Identify and separately report supplier products that have no valid counterpart in the catalog.
+  \item \textbf{Ambiguity Flagging:} Detect borderline, competing, or conflicting matches and flag them for manual human review instead of guessing silently.
+  \item \textbf{Data Hygiene \& Resilience:} Handle missing values, currency/string formatting, empty rows, formula cells, and format inconsistencies gracefully.
+  \item \textbf{Reusability \& Deliverables:} Deliver (i) the updated Product Excel, (ii) source code or automation workflow, and (iii) concise technical documentation covering approach, tools, and execution steps. Solutions are evaluated on \emph{accuracy, intelligent matching, problem-solving, automation, error handling, code quality, and reusability}.
+\end{itemize}
+
+\section{Empirical Audit of the Provided Datasets}
+
+A direct inspection of the provided archive (\texttt{XL\_Zip.zip}, 92.5\,KB) revealed concrete structural characteristics and data-quality edge cases summarized in Table~\ref{tab:schema}.
+
+\begin{table}[h!]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Workbook} & \textbf{Sheet Name} & \textbf{Dimensions} & \textbf{Columns \& Key Characteristics} \\
+\midrule
+\texttt{Product Details XL.xls} & \texttt{Products} & 814 data rows + 3 blank rows & \texttt{product\_id}, \texttt{parent\_product\_name}, \texttt{child\_product\_name}, \texttt{item\_code}, \texttt{price}, \texttt{mrp\_price}, \texttt{stock}, \texttt{quantity}, \texttt{unit}, \texttt{type}, \texttt{Category}, \texttt{Sub-category}, \texttt{Brand}, \texttt{Status}. \\
+\texttt{Farmer Extract XL.xls} & \texttt{Product Orders} & 9 data rows & \texttt{Product name}, \texttt{Product Category}, \texttt{Ordered Quantity}, \texttt{Delivered Qnty}, \texttt{Unit}, \texttt{Cost Price}, \texttt{Pack Size}, \texttt{Count of Pack} (\texttt{=D/G}), \texttt{Sale Price}, \texttt{MRP}. \\
+\bottomrule
+\end{tabularx}
+\caption{Schema and structural overview of the two supplied Excel workbooks.}
+\label{tab:schema}
+\end{table}
+
+\section{Six Real-World Challenges \& Traps Uncovered in the Data}
+
+\begin{enumerate}
+  \item \textbf{Disguised File Format (\texttt{.xls} vs.\ OOXML):} Although both files carry a \texttt{.xls} extension, binary header inspection reveals the OOXML ZIP magic signature (\texttt{PK\textbackslash x03\textbackslash x04}). Naive readers (such as default \texttt{pandas.read\_excel} routing \texttt{.xls} files to \texttt{xlrd}) fail immediately unless format detection inspects magic bytes.
+  \item \textbf{Bilingual \& Noisy Naming Conventions:} Catalog titles bundle English names, Hindi translations, and marketing suffixes (e.g., \texttt{Palak / Spinach - Natural}, \texttt{Raw Banana (For Curry) - Natural}). Variant sizes in \texttt{child\_product\_name} frequently use Devanagari Hindi weight words---such as \textit{dhai sau gram} (250\,gm), \textit{aadha kilo} (500\,gm), and \textit{ek} (1\,Piece)---requiring bilingual unit parsing.
+  \item \textbf{SKU Variant Disambiguation \& Pack-Stock Semantics:} \texttt{Yellow Capsicum} appears as two distinct catalog SKUs: Row~517 (\texttt{250\,gm}, price Rs.\,69) and Row~518 (\texttt{500\,gm}, price Rs.\,125). In Farmer Extract, \texttt{Delivered Qnty = 2\,kg}, \texttt{Pack Size = 0.25}, \texttt{Count of Pack = 8} (formula \texttt{=D4/G4}), and \texttt{Sale Price = Rs.\,55}. Matching \texttt{Pack Size = 0.25\,kg} identifies Row~517 uniquely, and because Rs.\,55 is clearly the per-250\,gm pack price, catalog \texttt{stock} tracks sellable packs (incrementing by \texttt{Count of Pack = +8} rather than raw \texttt{2\,kg}).
+  \item \textbf{Cross-Unit Equivalence (\texttt{kg} vs.\ \texttt{Piece}):} \texttt{Papaya} is logged in Farmer Extract with \texttt{Unit = kg} and \texttt{Pack Size = 1} (\texttt{Sale = Rs.\,55}), while Catalog Row~522 lists \texttt{quantity = 1, unit = Piece} alongside \texttt{child\_product\_name = `950 - 1050 gm'} ($\approx 1\,\text{kg}$). Strict unit equality would wrongly reject this match.
+  \item \textbf{Ambiguity vs.\ False-Positive Traps:}
+    \begin{itemize}
+      \item \emph{Ambiguous SKU (\texttt{Rose Apple}):} Farmer Extract specifies \texttt{Pack Size = 0.25\,kg} at \texttt{Sale = Rs.\,45, MRP = Rs.\,50}. The catalog contains \texttt{Rose Apple/Panneer - Natural} in \texttt{500\,gm} (Row~68, Rs.\,145) and \texttt{1\,kg} (Row~69, Rs.\,279)---neither matching 250\,gm and differing by $>3\times$ in price---while \texttt{Water Apple - Natural} (Row~77, \texttt{500\,gm}) shares the exact Rs.\,45/50 pricing and overlaps regionally in Indian produce naming. Auto-updating any of these without human review would risk pricing errors.
+      \item \emph{Cross-Category Traps (\texttt{Beetroot Ooty}, \texttt{Mint Leaves}):} Fresh Beetroot does not exist in the catalog; however, naive fuzzy/embedding matchers can falsely link \texttt{Beetroot Ooty} to \texttt{Kanji Traditional Drink (Beetroot)} (Rows~673/678, \texttt{Ready to Eat}) or \texttt{Snack Cucumber - Natural (From Ooty)} (Rows~282/283), or link \texttt{Mint Leaves} to \texttt{Mango Leaves (Puja)}.
+    \end{itemize}
+  \item \textbf{Blank \& Inactive Catalog Records:} Rows~816--818 of \texttt{Product Details XL.xls} are completely empty, and 374~rows carry \texttt{Category = `Not Used'} (with 258 carrying \texttt{Brand = `Not Used Brand'}).
+\end{enumerate}
+
+\section{Item-by-Item Ground Truth Analysis}
+
+Table~\ref{tab:groundtruth} summarizes the expected reconciliation outcome across all 9~rows in \texttt{Farmer Extract XL.xls}, establishing clear acceptance criteria for the solution.
+
+\begin{table}[h!]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Farmer Item} & \textbf{Farmer Spec} & \textbf{Expected State} & \textbf{Catalog Evidence \& Rationale} \\
+\midrule
+\texttt{Cauliflower, 1 pc} & 4 Piece, Rs.\,55 & \textbf{Unmatched} & Absent from catalog (must reject \texttt{Banana Flower} / \texttt{Cabbage}). \\
+\texttt{Palak} & 45 Bundle, Rs.\,29/30 & \textbf{Auto-Match (Row~89)} & Exact match to \texttt{Palak / Spinach - Natural} (\texttt{1 Bundle}); avoid \texttt{Baby Spinach} and \texttt{Malbar Spinach}. \\
+\texttt{Yellow Capsicum} & 2\,kg (0.25\,kg $\times$ 8), Rs.\,55 & \textbf{Auto-Match (Row~517)} & Matches \texttt{250\,gm} SKU over \texttt{500\,gm} (Row~518); stock adds \texttt{+8} packs. \\
+\texttt{Lettuce Green} & 2 Bundle, Rs.\,45 & \textbf{Unmatched} & Absent from catalog (must reject \texttt{Kale} or \texttt{Green Grapes}). \\
+\texttt{Mint Leaves} & 2 Bundle, Rs.\,35 & \textbf{Unmatched} & Absent from catalog (must reject \texttt{Mango Leaves} / \texttt{Coriander Leaves}). \\
+\texttt{Raw Banana} & 4 Piece, Rs.\,21/25 & \textbf{Auto-Match (Row~527)} & Matches \texttt{Raw Banana (For Curry) - Natural} (\texttt{1 Piece}); distinct from \texttt{Banana Flower} / \texttt{Nendran}. \\
+\texttt{Papaya} & 5\,kg (1\,kg $\times$ 5), Rs.\,55 & \textbf{Auto-Match (Row~522)} & Matches \texttt{Papaya} (\texttt{1 Piece}, child weight \texttt{950 - 1050 gm} $\approx$ 1\,kg). \\
+\texttt{Beetroot Ooty} & 1.5\,kg (0.5\,kg $\times$ 3), Rs.\,59/60 & \textbf{Unmatched} & Fresh beetroot absent; reject \texttt{Beetroot Kanji} and \texttt{Snack Cucumber (Ooty)}. \\
+\texttt{Rose Apple} & 2\,kg (0.25\,kg $\times$ 8), Rs.\,45/50 & \textbf{Manual Review} & Pack mismatch (\texttt{250\,gm} vs.\ \texttt{500\,gm}/\texttt{1\,kg} on Rows~68--69), competing variants, $3.2\times$ price gap, and \texttt{Water Apple} candidate (Row~77). \\
+\bottomrule
+\end{tabularx}
+\caption{Expected triage and catalog mapping across all 9 Farmer Extract line items.}
+\label{tab:groundtruth}
+\end{table}
+
+\begin{tcolorbox}[colback=SoftAmber,colframe=AmberBorder,arc=2pt,boxrule=0.6pt]
+\textbf{\color{AmberBorder!90!black} Key Design Requirement Highlight:} An accurate solution cannot rely on simple string similarity thresholds alone. It must unify \textbf{file-format resilience}, \textbf{bilingual pack-size normalization}, \textbf{category guardrails}, and \textbf{selective abstention} so that clean updates are automated while ambiguous or novel items are transparently surfaced to operations staff.
+\end{tcolorbox}
+
+\end{document}
