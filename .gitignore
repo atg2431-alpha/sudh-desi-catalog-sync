@@ -6,6 +6,16 @@ __pycache__/
 .venv/
 venv/
 
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/.output/
+frontend/.vinxi/
+frontend/.nitro/
+frontend/.tanstack/
+frontend/.wrangler/
+frontend/.env
+
 # Personal & temporary files in workspace
 /main.tex
 /resume_august_ansh.pdf

@@ -49,8 +49,12 @@ Our multi-stage pipeline combines deterministic domain guardrails with modern en
 │   ├── loader.py               # Magic-byte Excel ingestion, formula fallback, deduping
 │   ├── matcher.py              # Hybrid retrieval, guardrails, triage & optional LLM cascade
 │   └── updater.py              # Cell-preserving openpyxl updater & 5-tab report writer
+├── api/
+│   └── server.py               # FastAPI backend for Inventory Explorer & Farmer Sync
+├── frontend/                   # Lovable React + TanStack Start Operations Hub dashboard
 ├── tests/
-│   └── test_catalog_sync.py    # Unit & end-to-end cell-preservation tests
+│   ├── test_catalog_sync.py    # Unit, cell-preservation & Streamlit AppTest tests
+│   └── test_api_server.py      # FastAPI endpoint & read/edit mode integration tests
 ├── assignment_data/            # Original input files
 └── output/                     # Generated deliverables
     ├── Updated_Product_Details.xlsx
@@ -78,7 +82,20 @@ Useful optional flags:
 - `--no-embeddings`: Run pure lexical + TF-IDF mode without loading PyTorch/Transformer embeddings.
 - `--use-llm`: Escalate flagged ambiguous items to Gemini (`GEMINI_API_KEY`) or OpenAI (`OPENAI_API_KEY`).
 
-### Launch the Interactive Review UI (Optional)
+### Launch the Full-Stack Operations Dashboard (Recommended)
+1. **Start the FastAPI backend** (port `8000`):
+   ```bash
+   uvicorn api.server:app --reload --port 8000
+   ```
+2. **Start the React frontend** (in a second terminal):
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Open the local Vite URL (e.g., `http://localhost:3000`). Use the sidebar to switch between **Inventory Explorer** (with **Read-Only / Edit Mode** toggle, multi-facet filters, grouped variants, analytics, and `.csv`/`.xlsx` exports) and **Inventory Update** (Farmer Extract AI Sync).
+
+### Launch the Streamlit Review UI (Standalone Alternative)
 ```bash
 streamlit run app.py
 ```
