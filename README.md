@@ -52,21 +52,41 @@ Our multi-stage pipeline combines deterministic domain guardrails with modern en
 ├── api/
 │   └── server.py               # FastAPI backend for Inventory Explorer & Farmer Sync
 ├── frontend/                   # Lovable React + TanStack Start Operations Hub dashboard
+├── docs/                       # Problem statement & solution design PDFs/LaTeX sources
 ├── tests/
 │   ├── test_catalog_sync.py    # Unit, cell-preservation & Streamlit AppTest tests
 │   └── test_api_server.py      # FastAPI endpoint & read/edit mode integration tests
 ├── assignment_data/            # Original input files
-└── output/                     # Generated deliverables
+└── output/                     # Generated deliverables & walkthrough demo
     ├── Updated_Product_Details.xlsx
-    └── Reconciliation_Report.xlsx
+    ├── Reconciliation_Report.xlsx
+    └── Sudh_Desi_Operations_Hub_Demo.mp4
 ```
+
+### Walkthrough & Documentation
+- **Product Demo Video:** [Sudh Desi Operations Hub Demo (`output/Sudh_Desi_Operations_Hub_Demo.mp4`)](output/Sudh_Desi_Operations_Hub_Demo.mp4)
+- **Problem Statement:** [Problem Statement (`docs/01_Problem_Statement.pdf`)](docs/01_Problem_Statement.pdf)
+- **Solution Design:** [Solution Design (`docs/02_Solution_Design.pdf`)](docs/02_Solution_Design.pdf)
 
 ---
 
 ## 4. Setup & Execution Steps
 
-### Install Dependencies
+### Prerequisites & Clone
+- **Python `>= 3.10`** (required for CLI, FastAPI backend, and Streamlit UI)
+- **Node.js `>= 20.19` (or `>= 22.12`)** (required only for the React + TanStack Start frontend)
+
 ```bash
+git clone https://github.com/atg2431-alpha/sudh-desi-catalog-sync.git
+cd sudh-desi-catalog-sync
+```
+
+### Install Python Dependencies
+```bash
+python -m venv .venv
+# Activate the virtual environment:
+#   macOS/Linux: source .venv/bin/activate
+#   Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 *(Local embeddings use `sentence-transformers/all-mpnet-base-v2` when cached/available, or pass `--no-embeddings` for instant zero-model lexical + TF-IDF execution.)*
@@ -93,7 +113,7 @@ Useful optional flags:
    npm install
    npm run dev
    ```
-   Open the local Vite URL (e.g., `http://localhost:3000`). Use the sidebar to switch between **Inventory Explorer** (with **Read-Only / Edit Mode** toggle, multi-facet filters, grouped variants, analytics, and `.csv`/`.xlsx` exports) and **Inventory Update** (Farmer Extract AI Sync).
+   Open `http://localhost:8080` in your browser (it connects to the FastAPI backend at `http://localhost:8000` by default, or falls back to Demo Preview Mode if the backend isn't running). Use the sidebar to switch between **Inventory Explorer** (with **Read-Only / Edit Mode** toggle, multi-facet filters, grouped variants, analytics, and `.csv`/`.xlsx` exports) and **Inventory Update** (Farmer Extract AI Sync).
 
 ### Launch the Streamlit Review UI (Standalone Alternative)
 ```bash
@@ -103,7 +123,11 @@ Upload any Product + Farmer Excel pair (or use the built-in sample files), inspe
 
 ### Run Automated Tests
 ```bash
+# Backend & pipeline tests
 pytest -v
+
+# Frontend unit & routing tests
+cd frontend && npm test
 ```
 
 ---
