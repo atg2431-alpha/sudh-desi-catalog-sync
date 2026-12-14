@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { DEFAULT_API_BASE_URL, checkBackendHealth } from "@/lib/api";
+import { type BackendHealth, DEFAULT_API_BASE_URL, fetchBackendHealth } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type OperationsContextValue = {
@@ -26,6 +26,7 @@ type OperationsContextValue = {
   setEditMode: (enabled: boolean) => void;
   apiBaseUrl: string;
   connected: boolean;
+  health: BackendHealth | null;
 };
 
 const OperationsContext = createContext<OperationsContextValue | null>(null);
@@ -55,6 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [apiBaseUrl, setApiBaseUrl] = useState(DEFAULT_API_BASE_URL);
   const [draftUrl, setDraftUrl] = useState(DEFAULT_API_BASE_URL);
   const [connected, setConnected] = useState(false);
+  const [health, setHealth] = useState<BackendHealth | null>(null);
   const [checking, setChecking] = useState(false);
   const [connectionMessage, setConnectionMessage] = useState("");
 
@@ -69,9 +71,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     setChecking(true);
-    checkBackendHealth(apiBaseUrl).then((status) => {
+    fetchBackendHealth(apiBaseUrl).then((info) => {
       if (active) {
-        setConnected(status);
+        setHealth(info);
+        setConnected(info !== null);
         setChecking(false);
       }
     });
@@ -83,11 +86,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const testConnection = async (save: boolean) => {
     setChecking(true);
     const candidate = draftUrl.trim().replace(/\/$/, "") || DEFAULT_API_BASE_URL;
-    const status = await checkBackendHealth(candidate);
+    const info = await fetchBackendHealth(candidate);
+    const status = info !== null;
     if (save) {
       window.localStorage.setItem("sudh-desi-api-base-url", candidate);
       setApiBaseUrl(candidate);
     }
+    setHealth(info);
     setConnected(status);
     setChecking(false);
     setConnectionMessage(
@@ -100,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const currentTitle =
     [...activeModules, ...upcomingModules].find((item) => item.path === pathname)?.title ??
     "Inventory Explorer";
-  const contextValue = { editMode, setEditMode, apiBaseUrl, connected };
+  const contextValue = { editMode, setEditMode, apiBaseUrl, connected, health };
 
   return (
     <OperationsContext.Provider value={contextValue}>

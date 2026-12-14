@@ -14,22 +14,62 @@ function endpoint(baseUrl: string, path: string) {
   return `${baseUrl.replace(/\/$/, "")}${path}`;
 }
 
-async function requestJson<T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(endpoint(baseUrl, path), init);
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(detail || `Backend request failed (${response.status})`);
+export interface BackendHealth {
+  status: string;
+  catalog_rows?: number;
+  catalog_filename?: string;
+  database_connected?: boolean;
+  embeddings_enabled?: boolean;
+  llm_configured?: {
+    gemini?: boolean;
+    openai?: boolean;
+  };
+}
+
+async function requestJson<T>(
+  baseUrl: string,
+  path: string,
+  init?: RequestInit,
+  retries = 1,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const response = await fetch(endpoint(baseUrl, path), init);
+      if (response.ok) {
+        return response.json() as Promise<T>;
+      }
+      if (attempt < retries && [502, 503, 504].includes(response.status)) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        continue;
+      }
+      const detail = await response.text().catch(() => "");
+      throw new Error(detail || `Backend request failed (${response.status})`);
+    } catch (err) {
+      lastError = err;
+      if (
+        attempt < retries &&
+        !(err instanceof Error && err.message.startsWith("Backend request failed"))
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        continue;
+      }
+      throw err;
+    }
   }
-  return response.json() as Promise<T>;
+  throw lastError instanceof Error ? lastError : new Error("Backend request failed");
+}
+
+export async function fetchBackendHealth(baseUrl: string): Promise<BackendHealth | null> {
+  try {
+    return await requestJson<BackendHealth>(baseUrl, "/api/health", { method: "GET" }, 2);
+  } catch {
+    return null;
+  }
 }
 
 export async function checkBackendHealth(baseUrl: string): Promise<boolean> {
-  try {
-    await requestJson<unknown>(baseUrl, "/api/health", { method: "GET" });
-    return true;
-  } catch {
-    return false;
-  }
+  return (await fetchBackendHealth(baseUrl)) !== null;
 }
 
 export interface LoadedInventoryResponse {
@@ -54,6 +94,7 @@ export async function loadInventory(
         baseUrl,
         `/api/inventory/load${query}`,
         { method: "POST" },
+        2,
       );
       return {
         products: data.products,

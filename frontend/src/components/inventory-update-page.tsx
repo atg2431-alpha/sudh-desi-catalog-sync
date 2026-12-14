@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -33,13 +33,23 @@ function triggerDownload(blob: Blob, filename: string) {
 }
 
 export function InventoryUpdatePage() {
-  const { apiBaseUrl, connected, editMode, setEditMode } = useOperations();
+  const { apiBaseUrl, connected, health, editMode, setEditMode } = useOperations();
   const [stockRule, setStockRule] = useState<"count_of_pack" | "delivered_qty">("count_of_pack");
   const [localEmbeddings, setLocalEmbeddings] = useState(true);
   const [escalateFlagged, setEscalateFlagged] = useState(false);
   const [builtInAssignments, setBuiltInAssignments] = useState(true);
   const [farmerFile, setFarmerFile] = useState<File | undefined>(undefined);
   const [productFile, setProductFile] = useState<File | undefined>(undefined);
+
+  useEffect(() => {
+    if (!health) return;
+    if (health.embeddings_enabled === false) {
+      setLocalEmbeddings(false);
+    }
+    if (health.llm_configured?.gemini || health.llm_configured?.openai) {
+      setEscalateFlagged(true);
+    }
+  }, [health]);
 
   const [running, setRunning] = useState(false);
   const [syncResult, setSyncResult] = useState<SyncRunResult | null>(null);
@@ -214,11 +224,14 @@ export function InventoryUpdatePage() {
               <div>
                 <p className="text-xs font-semibold text-foreground">Local semantic embeddings</p>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  all-mpnet-base-v2 + TF-IDF
+                  {health?.embeddings_enabled === false
+                    ? "Skipped on cloud deploy (using lexical + TF-IDF)"
+                    : "all-mpnet-base-v2 + TF-IDF"}
                 </p>
               </div>
               <Switch
                 checked={localEmbeddings}
+                disabled={health?.embeddings_enabled === false}
                 onCheckedChange={setLocalEmbeddings}
                 aria-label="Use local semantic embeddings"
               />

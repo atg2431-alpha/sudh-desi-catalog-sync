@@ -6,7 +6,8 @@ import io
 import openpyxl
 from fastapi.testclient import TestClient
 
-from api.server import app, state
+from api.db import deserialize_sync_payload, serialize_sync_payload
+from api.server import _embeddings_available_by_config, app, state
 
 
 client = TestClient(app)
@@ -120,3 +121,34 @@ def test_sync_run_resolve_apply_and_download():
     assert dl_rep.status_code == 200
     wb_rep = openpyxl.load_workbook(io.BytesIO(dl_rep.content))
     assert "Summary" in wb_rep.sheetnames
+
+
+def test_sync_payload_round_trip_and_embeddings_env_override(monkeypatch):
+    state.load_default_catalog()
+    sync_resp = client.post(
+        "/api/sync/run",
+        data={
+            "stock_mode": "count_of_pack",
+            "use_embeddings": "false",
+            "use_llm": "false",
+            "use_builtin": "true",
+        },
+    )
+    assert sync_resp.status_code == 200
+    run_id = sync_resp.json()["runId"]
+    rec = state.sync_runs[run_id]
+
+    payload = serialize_sync_payload(rec.base_summary)
+    rehydrated = deserialize_sync_payload(payload, rec.base_summary.catalog_items)
+    assert len(rehydrated.farmer_items) == len(rec.base_summary.farmer_items)
+    assert [r.decision for r in rehydrated.results] == [
+        r.decision for r in rec.base_summary.results
+    ]
+    assert [
+        r.matched_item.row_idx if r.matched_item else None for r in rehydrated.results
+    ] == [
+        r.matched_item.row_idx if r.matched_item else None for r in rec.base_summary.results
+    ]
+
+    monkeypatch.setenv("USE_EMBEDDINGS", "false")
+    assert _embeddings_available_by_config({"matching": {"use_embeddings": True}}) is False

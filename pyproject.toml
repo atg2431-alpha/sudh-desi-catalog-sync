@@ -15,6 +15,7 @@ dependencies = [
   "fastapi>=0.115.0",
   "uvicorn>=0.34.0",
   "python-multipart>=0.0.20",
+  "psycopg[binary]>=3.2.0",
 ]
 
 [project.optional-dependencies]

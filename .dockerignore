@@ -1,0 +1,16 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+frontend
+docs
+tests
+output
+*.pdf
+*.tex
+*.mp4
+.env
+.streamlit
+Updated_Product_Details.xlsx

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+import importlib.util
 import io
 import os
 from pathlib import Path
 import re
 import tempfile
+import time
 from typing import Any, Literal, Optional
 import uuid
 
@@ -18,8 +20,10 @@ from fastapi.responses import Response
 import pandas as pd
 from pydantic import BaseModel
 
+from api.db import PostgresStore
 from main import run_sync
 from src.loader import _get_sheet_and_col_map, load_catalog, load_openpyxl_workbook
+from src.matcher import HybridCatalogMatcher
 from src.models import CatalogItem, DataIssue, SyncSummary, load_config
 from src.updater import (
     _clean_excel_num,
@@ -158,9 +162,20 @@ class SyncRunRecord:
         return effective
 
 
+def _embeddings_available_by_config(config: dict[str, Any]) -> bool:
+    env_flag = os.getenv("USE_EMBEDDINGS", "").strip().lower()
+    if env_flag in {"0", "false", "no", "off"}:
+        return False
+    if importlib.util.find_spec("sentence_transformers") is None:
+        return False
+    return bool(config.get("matching", {}).get("use_embeddings", True))
+
+
 class AppState:
-    def __init__(self) -> None:
+    def __init__(self, database_url: Optional[str] = None) -> None:
         self.config: dict[str, Any] = load_config()
+        self.config["matching"]["use_embeddings"] = _embeddings_available_by_config(self.config)
+        self.store = PostgresStore(database_url=database_url)
         self.catalog_filename: str = DEFAULT_PRODUCT_PATH.name
         self.catalog_bytes: bytes = b""
         self.catalog_items: list[CatalogItem] = []
@@ -168,9 +183,49 @@ class AppState:
         self.pending_status_edits: dict[int, str] = {}
         self.pending_numeric_edits: dict[int, dict[str, Optional[float]]] = {}
         self.sync_runs: dict[str, SyncRunRecord] = {}
-        self.load_default_catalog()
+        self._db_hydrated: bool = not self.store.enabled
+        self.load_initial_catalog()
 
-    def load_catalog_bytes(self, raw_bytes: bytes, filename: str) -> list[DataIssue]:
+    def load_initial_catalog(self) -> None:
+        if self.store.enabled:
+            for attempt in range(5):
+                try:
+                    ws = self.store.load_workspace(1)
+                    if ws is not None:
+                        self.catalog_filename = ws["filename"]
+                        self.catalog_bytes = ws["workbook_bytes"]
+                        self.catalog_items = ws["items"]
+                        self.catalog_issues = ws["issues"]
+                        self.pending_numeric_edits = ws["pending_numeric_edits"]
+                        self.pending_status_edits = ws["pending_status_edits"]
+                        self._db_hydrated = True
+                        return
+                    self._db_hydrated = True
+                    self.load_default_catalog(save_to_db=True)
+                    return
+                except Exception:
+                    if attempt < 4:
+                        time.sleep(1.5)
+            # Fallback in-memory without overwriting existing Postgres rows if DB is temporarily unreachable
+            self.load_default_catalog(save_to_db=False)
+            return
+        self.load_default_catalog(save_to_db=False)
+
+    def ensure_db_hydrated(self) -> None:
+        if self.store.enabled and not self._db_hydrated:
+            ws = self.store.load_workspace(1)
+            if ws is not None:
+                self.catalog_filename = ws["filename"]
+                self.catalog_bytes = ws["workbook_bytes"]
+                self.catalog_items = ws["items"]
+                self.catalog_issues = ws["issues"]
+                self.pending_numeric_edits = ws["pending_numeric_edits"]
+                self.pending_status_edits = ws["pending_status_edits"]
+            self._db_hydrated = True
+
+    def load_catalog_bytes(
+        self, raw_bytes: bytes, filename: str, save_to_db: bool = True
+    ) -> list[DataIssue]:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir) / filename
             tmp_path.write_bytes(raw_bytes)
@@ -182,11 +237,41 @@ class AppState:
         self.catalog_issues = issues
         self.pending_status_edits.clear()
         self.pending_numeric_edits.clear()
+        if save_to_db and self.store.enabled:
+            self.store.save_workspace(filename, raw_bytes, items, issues)
+            self._db_hydrated = True
         return issues
 
-    def load_default_catalog(self) -> None:
+    def load_default_catalog(self, save_to_db: bool = True) -> None:
         if DEFAULT_PRODUCT_PATH.exists():
-            self.load_catalog_bytes(DEFAULT_PRODUCT_PATH.read_bytes(), DEFAULT_PRODUCT_PATH.name)
+            self.load_catalog_bytes(
+                DEFAULT_PRODUCT_PATH.read_bytes(),
+                DEFAULT_PRODUCT_PATH.name,
+                save_to_db=save_to_db,
+            )
+
+    def get_sync_run(self, run_id: str) -> Optional[SyncRunRecord]:
+        record = self.sync_runs.get(run_id)
+        if record is not None or not self.store.enabled:
+            return record
+        loaded = self.store.load_sync_run(run_id, load_catalog)
+        if loaded is None:
+            return None
+        cfg = copy.deepcopy(loaded["config"])
+        cfg.setdefault("matching", {})["use_embeddings"] = False
+        matcher = HybridCatalogMatcher(loaded["base_summary"].catalog_items, cfg)
+        record = SyncRunRecord(
+            run_id=loaded["run_id"],
+            product_bytes=loaded["product_bytes"],
+            product_filename=loaded["product_filename"],
+            config=loaded["config"],
+            base_summary=loaded["base_summary"],
+            matcher=matcher,
+            manual_selections=loaded["manual_selections"],
+            applied_to_inventory=loaded["applied_to_inventory"],
+        )
+        self.sync_runs[run_id] = record
+        return record
 
     def build_master_workbook_bytes(self) -> bytes:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -363,12 +448,19 @@ def _serialize_sync_record(record: SyncRunRecord) -> dict[str, Any]:
     }
 
 
+@app.get("/")
+def root() -> dict[str, str]:
+    return {"service": "Sudh Desi Operations Hub API", "status": "ok"}
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
+    state.ensure_db_hydrated()
     return {
         "status": "ok",
         "catalog_rows": len(state.catalog_items),
         "catalog_filename": state.catalog_filename,
+        "database_connected": state.store.enabled,
         "embeddings_enabled": bool(state.config["matching"].get("use_embeddings", True)),
         "llm_configured": {
             "gemini": bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")),
@@ -382,6 +474,7 @@ async def api_load_inventory(
     reset: bool = Query(default=False),
     file: Optional[UploadFile] = File(default=None),
 ) -> dict[str, Any]:
+    state.ensure_db_hydrated()
     if reset or file is None and not state.catalog_items:
         state.load_default_catalog()
     elif file is not None:
@@ -409,6 +502,7 @@ async def api_load_inventory(
 
 @app.get("/api/inventory/facets")
 def api_inventory_facets() -> dict[str, list[str]]:
+    state.ensure_db_hydrated()
     df = _catalog_to_dataframe(state.catalog_items)
     if df.empty:
         return {"categories": [], "subCategories": [], "brands": [], "units": []}
@@ -422,6 +516,7 @@ def api_inventory_facets() -> dict[str, list[str]]:
 
 @app.post("/api/inventory/query")
 def api_query_inventory(filters: InventoryFiltersModel) -> dict[str, Any]:
+    state.ensure_db_hydrated()
     df = _catalog_to_dataframe(state.catalog_items)
     if df.empty:
         return {"products": [], "total": 0}
@@ -503,9 +598,11 @@ def api_mutate_inventory(
             detail="Catalog is in Read-Only mode. Enable Edit Mode to save changes.",
         )
 
+    state.ensure_db_hydrated()
     by_row = {it.row_idx: it for it in state.catalog_items}
     by_id = {it.product_id: it for it in state.catalog_items}
     updated_count = 0
+    modified_items: list[CatalogItem] = []
 
     for patch in req.items:
         target = by_row.get(patch.row_idx) if patch.row_idx is not None else by_id.get(patch.product_id)
@@ -524,7 +621,13 @@ def api_mutate_inventory(
         if patch.status is not None:
             target.status = patch.status
             state.pending_status_edits[target.row_idx] = patch.status
+        modified_items.append(target)
         updated_count += 1
+
+    if modified_items and state.store.enabled:
+        state.store.update_catalog_rows(
+            modified_items, state.pending_numeric_edits, state.pending_status_edits
+        )
 
     return {
         "updated": updated_count,
@@ -534,6 +637,7 @@ def api_mutate_inventory(
 
 @app.post("/api/inventory/export")
 def api_export_inventory(req: ExportInventoryRequest) -> Response:
+    state.ensure_db_hydrated()
     if req.scope == "master" and req.format == "xlsx":
         data = state.build_master_workbook_bytes()
         return Response(
@@ -574,6 +678,11 @@ async def api_run_sync(
     farmer_file: Optional[UploadFile] = File(default=None),
     product_file: Optional[UploadFile] = File(default=None),
 ) -> dict[str, Any]:
+    effective_use_embeddings = bool(
+        use_embeddings and state.config["matching"].get("use_embeddings", True)
+    )
+    state.ensure_db_hydrated()
+
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)
         if product_file is not None:
@@ -605,7 +714,7 @@ async def api_run_sync(
                 farmer_path=f_path,
                 output_dir=tmp_path / "out",
                 stock_mode=stock_mode,
-                use_embeddings=use_embeddings,
+                use_embeddings=effective_use_embeddings,
                 use_llm=use_llm,
                 dry_run=True,
             )
@@ -614,7 +723,7 @@ async def api_run_sync(
 
     cfg = copy.deepcopy(state.config)
     cfg["stock_update"]["mode"] = stock_mode
-    cfg["matching"]["use_embeddings"] = use_embeddings
+    cfg["matching"]["use_embeddings"] = effective_use_embeddings
     cfg["llm_cascade"]["enabled"] = use_llm
 
     run_id = uuid.uuid4().hex[:12]
@@ -627,12 +736,22 @@ async def api_run_sync(
         matcher=matcher,
     )
     state.sync_runs[run_id] = record
+    if state.store.enabled:
+        state.store.save_sync_run(
+            run_id=run_id,
+            product_filename=p_name,
+            product_bytes=p_bytes,
+            config=cfg,
+            base_summary=summary,
+            manual_selections=record.manual_selections,
+            applied_to_inventory=record.applied_to_inventory,
+        )
     return _serialize_sync_record(record)
 
 
 @app.post("/api/sync/{run_id}/resolve")
 def api_resolve_sync(run_id: str, req: ResolveSyncRequest) -> dict[str, Any]:
-    record = state.sync_runs.get(run_id)
+    record = state.get_sync_run(run_id)
     if not record:
         raise HTTPException(status_code=404, detail="Sync run not found.")
 
@@ -646,6 +765,11 @@ def api_resolve_sync(run_id: str, req: ResolveSyncRequest) -> dict[str, Any]:
         if chosen is None:
             raise HTTPException(status_code=404, detail=f"Catalog row {req.catalog_row} not found.")
         record.manual_selections[req.farmer_product] = chosen
+
+    if state.store.enabled:
+        state.store.update_sync_run_state(
+            run_id, record.manual_selections, record.applied_to_inventory
+        )
 
     return {"result": _serialize_sync_record(record)}
 
@@ -663,13 +787,15 @@ def api_apply_sync(
             detail="Enable Edit Mode before applying sync updates to active Inventory.",
         )
 
-    record = state.sync_runs.get(run_id)
+    record = state.get_sync_run(run_id)
     if not record:
         raise HTTPException(status_code=404, detail="Sync run not found.")
 
+    state.ensure_db_hydrated()
     effective = record.build_effective_summary()
     by_row = {it.row_idx: it for it in state.catalog_items}
     applied = 0
+    modified_items: list[CatalogItem] = []
 
     for res in effective.results:
         if res.decision != "AUTO_MATCHED" or res.matched_item is None:
@@ -687,9 +813,18 @@ def api_apply_sync(
         if res.new_stock is not None:
             target.stock = float(res.new_stock)
             num_edits["stock"] = target.stock
+        modified_items.append(target)
         applied += 1
 
     record.applied_to_inventory = True
+    if state.store.enabled:
+        if modified_items:
+            state.store.update_catalog_rows(
+                modified_items, state.pending_numeric_edits, state.pending_status_edits
+            )
+        state.store.update_sync_run_state(
+            run_id, record.manual_selections, record.applied_to_inventory
+        )
     return {"applied": applied}
 
 
@@ -698,7 +833,7 @@ def api_download_sync_file(
     run_id: str,
     file_type: Literal["updated-product", "reconciliation-report"],
 ) -> Response:
-    record = state.sync_runs.get(run_id)
+    record = state.get_sync_run(run_id)
     if not record:
         raise HTTPException(status_code=404, detail="Sync run not found.")
 
